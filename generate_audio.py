@@ -20,22 +20,22 @@ ffmpeg est requis dans les deux cas :
 Pour la voix NATURELLE (Piper) :
     pip install piper-tts
     # puis télécharger une voix française (≈ 60 Mo), une seule fois :
-    python -m piper.download_voices fr_FR-siwis-medium
-    # (autres voix possibles : fr_FR-upmc-medium, fr_FR-tom-medium, ...)
+    python -m piper.download_voices fr_FR-upmc-medium
+    # (autres voix possibles : fr_FR-siwis-medium, fr_FR-tom-medium, ...)
 
 ------------------------------------------------------------------------------
 UTILISATION
 ------------------------------------------------------------------------------
 # Voix naturelle :
     python generate_audio.py texts/2026_06_20/mon-sujet.txt --engine piper \
-        --voice fr_FR-siwis-medium --output audio/2026_06_20/mon-sujet
+        --voice fr_FR-upmc-medium --output audio/2026_06_20/mon-sujet
 
 # Auto : prend Piper si dispo, sinon espeak :
     python generate_audio.py texts/2026_06_20/mon-sujet.txt
 
 Options principales :
     --engine    piper | espeak | auto   (défaut: auto)
-    --voice     nom OU chemin du modèle Piper (défaut: fr_FR-siwis-medium)
+    --voice     nom OU chemin du modèle Piper (défaut: fr_FR-upmc-medium)
     --output    nom de base de sortie     (défaut: <nom du texte>)
     --rate      vitesse espeak en mots/min (défaut: 155)
     --gap       silence entre paragraphes, en secondes (défaut: 0.6)
@@ -51,7 +51,7 @@ import tempfile
 import wave
 
 
-PIPER_VOICE_DEFAULT = "fr_FR-siwis-medium"
+PIPER_VOICE_DEFAULT = "fr_FR-upmc-medium"
 
 
 # ---------------------------------------------------------------------------
@@ -206,7 +206,7 @@ def main():
     ap.add_argument("texte", help="Fichier texte de narration (paragraphes séparés par des lignes vides).")
     ap.add_argument("--engine", choices=["piper", "espeak", "auto"], default="auto")
     ap.add_argument("--voice", default=None,
-                    help="Nom ou chemin du modèle Piper. Défaut : fr_FR-siwis-medium.")
+                    help="Nom ou chemin du modèle Piper. Défaut : fr_FR-upmc-medium.")
     ap.add_argument("--output", default=None, help="Nom de base de sortie (sans extension).")
     ap.add_argument("--rate", type=int, default=155, help="Vitesse espeak (mots/min).")
     ap.add_argument("--gap", type=float, default=0.6, help="Silence entre paragraphes (s).")
