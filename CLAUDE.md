@@ -43,12 +43,12 @@ ils prennent des numéros consécutifs dans l'ordre de création.
 Après avoir écrit le texte, **lancer directement la génération audio** (l'utilisateur
 veut le MP3, pas seulement le texte). Créer le sous-dossier audio daté au besoin
 (le script le fait via `--output`). Commande type par défaut — moteur **Piper**,
-voix **fr_FR-upmc-medium** (naturelle, légère, 100 % locale, sans GPU) — en
+voix **fr_FR-siwis-medium** (naturelle, légère, 100 % locale, sans GPU) — en
 remplaçant `<AAAA_MM_JJ>` par la date du jour :
 
 ```powershell
 python generate_audio.py texts/<AAAA_MM_JJ>/<AAAA_MM_JJ>__<NN>_<sujet>.txt --engine piper `
-    --voice "$env:USERPROFILE\.local\share\piper\voices\fr_FR-upmc-medium.onnx" `
+    --voice "$env:USERPROFILE\.local\share\piper\voices\fr_FR-siwis-medium.onnx" `
     --output audio/<AAAA_MM_JJ>/<AAAA_MM_JJ>__<NN>_<sujet>
 ```
 
