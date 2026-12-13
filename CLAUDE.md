@@ -42,20 +42,24 @@ ils prennent des numéros consécutifs dans l'ordre de création.
 
 Après avoir écrit le texte, **lancer directement la génération audio** (l'utilisateur
 veut le MP3, pas seulement le texte). Créer le sous-dossier audio daté au besoin
-(le script le fait via `--output`). Commande type par défaut — moteur **Piper**,
-voix **fr_FR-siwis-medium** (naturelle, légère, 100 % locale, sans GPU) — en
-remplaçant `<AAAA_MM_JJ>` par la date du jour :
+(le script le fait via `--output`). Commande type par défaut — moteur **edge**
+(voix neuronales Microsoft, gratuites, sans clé API), voix **fr-CA-SylvieNeural**
+— en remplaçant `<AAAA_MM_JJ>` par la date du jour :
 
 ```powershell
-python generate_audio.py texts/<AAAA_MM_JJ>/<AAAA_MM_JJ>__<NN>_<sujet>.txt --engine piper `
-    --voice "$env:USERPROFILE\.local\share\piper\voices\fr_FR-siwis-medium.onnx" `
+python generate_audio.py texts/<AAAA_MM_JJ>/<AAAA_MM_JJ>__<NN>_<sujet>.txt --engine edge `
+    --voice fr-CA-SylvieNeural `
     --output audio/<AAAA_MM_JJ>/<AAAA_MM_JJ>__<NN>_<sujet>
 ```
 
-Piper lit le texte par paragraphes (séparés par une ligne vide) ; il n'a pas la
-limite de longueur de phrase de XTTS. ffmpeg est requis (assemblage/encodage MP3) ;
-il est installé dans le PATH. Voir README pour les prérequis et les autres voix
-françaises disponibles.
+Le moteur edge **nécessite une connexion internet** (le texte part chez Microsoft).
+En cas de coupure réseau, replier sur Piper, 100 % local :
+`--engine piper --voice fr_FR-siwis-medium`.
+
+Les deux moteurs lisent le texte par paragraphes (séparés par une ligne vide) ;
+aucun n'a la limite de longueur de phrase de XTTS. ffmpeg est requis
+(assemblage/encodage MP3) ; il est installé dans le PATH. Voir README pour les
+prérequis et les autres voix françaises disponibles.
 
 Versionnage : `texts/` et `audio/` sont **entièrement ignorés par git** (seuls les
 `.gitkeep` suivent les dossiers racines). Les textes sont régénérables via un prompt

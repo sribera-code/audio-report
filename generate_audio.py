@@ -5,37 +5,44 @@ generate_audio.py
 =================
 Transforme un fichier texte de narration en audio .mp3.
 
-Deux moteurs de synthèse vocale sont gérés :
-  - piper   : voix neuronale, son naturel, hors-ligne, GRATUIT      (RECOMMANDÉ)
-  - espeak  : voix robotique mais sans aucune configuration            (SECOURS)
+Trois moteurs de synthèse vocale sont gérés :
+  - edge    : voix neuronales Microsoft, les plus naturelles, EN LIGNE (RECOMMANDÉ)
+  - piper   : voix neuronale correcte, hors-ligne, GRATUIT              (HORS-LIGNE)
+  - espeak  : voix robotique mais sans aucune configuration                (SECOURS)
 
 ------------------------------------------------------------------------------
 INSTALLATION
 ------------------------------------------------------------------------------
-ffmpeg est requis dans les deux cas :
+ffmpeg est requis dans tous les cas :
     Windows       : winget install Gyan.FFmpeg
     Ubuntu/Debian : sudo apt-get install ffmpeg
     macOS (brew)  : brew install ffmpeg
 
-Pour la voix NATURELLE (Piper) :
+Pour la voix la PLUS NATURELLE (edge-tts, aucune clé API, mais internet requis) :
+    pip install edge-tts
+    # lister les voix françaises :
+    python -m edge_tts --list-voices | findstr fr-
+
+Pour la voix HORS-LIGNE (Piper) :
     pip install piper-tts
     # puis télécharger une voix française (≈ 60 Mo), une seule fois :
-    python -m piper.download_voices fr_FR-upmc-medium
-    # (autres voix possibles : fr_FR-siwis-medium, fr_FR-tom-medium, ...)
+    python -m piper.download_voices fr_FR-siwis-medium
+    # (autres voix possibles : fr_FR-tom-medium, fr_FR-mls-medium, ...)
 
 ------------------------------------------------------------------------------
 UTILISATION
 ------------------------------------------------------------------------------
-# Voix naturelle :
-    python generate_audio.py texts/2026_06_20/mon-sujet.txt --engine piper \
-        --voice fr_FR-upmc-medium --output audio/2026_06_20/mon-sujet
+# Voix par défaut (edge-tts, fr-CA-SylvieNeural) :
+    python generate_audio.py texts/2026_06_20/mon-sujet.txt \
+        --output audio/2026_06_20/mon-sujet
 
-# Auto : prend Piper si dispo, sinon espeak :
-    python generate_audio.py texts/2026_06_20/mon-sujet.txt
+# Repli hors-ligne :
+    python generate_audio.py texts/2026_06_20/mon-sujet.txt --engine piper \
+        --voice fr_FR-siwis-medium --output audio/2026_06_20/mon-sujet
 
 Options principales :
-    --engine    piper | espeak | auto   (défaut: auto)
-    --voice     nom OU chemin du modèle Piper (défaut: fr_FR-upmc-medium)
+    --engine    edge | piper | espeak | auto   (défaut: auto)
+    --voice     voix edge (ex. fr-CA-SylvieNeural) OU nom/chemin du modèle Piper
     --output    nom de base de sortie     (défaut: <nom du texte>)
     --rate      vitesse espeak en mots/min (défaut: 155)
     --gap       silence entre paragraphes, en secondes (défaut: 0.6)
@@ -51,7 +58,9 @@ import tempfile
 import wave
 
 
-PIPER_VOICE_DEFAULT = "fr_FR-upmc-medium"
+EDGE_VOICE_DEFAULT = "fr-CA-SylvieNeural"
+PIPER_VOICE_DEFAULT = "fr_FR-siwis-medium"
+EDGE_ESSAIS = 3          # nouvelles tentatives en cas d'aléa réseau
 
 
 # ---------------------------------------------------------------------------
@@ -94,13 +103,84 @@ def silence_wav(chemin, secondes, framerate=22050):
 # Moteurs de synthèse vocale
 # ---------------------------------------------------------------------------
 
+def edge_disponible():
+    """Indique si le module edge-tts est installé (l'accès réseau, lui, n'est
+    vérifié qu'au moment de la synthèse)."""
+    try:
+        import edge_tts  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def detecter_moteur():
     """Choisit automatiquement le meilleur moteur disponible."""
+    if edge_disponible():
+        return "edge"
     if shutil.which("piper"):
         return "piper"
     if shutil.which("espeak-ng") or shutil.which("espeak"):
         return "espeak"
-    sys.exit("[ERREUR] Aucun moteur TTS trouvé. Installe 'piper-tts' ou 'espeak-ng'.")
+    sys.exit("[ERREUR] Aucun moteur TTS trouvé. Installe 'edge-tts', 'piper-tts' "
+             "ou 'espeak-ng'.")
+
+
+def preparer_ssl():
+    """Fait valider les certificats TLS par le magasin de certificats du système.
+
+    Sur un poste derrière un proxy TLS d'entreprise, la chaîne présentée est
+    signée par une autorité locale qu'OpenSSL refuse (« CERTIFICATE_VERIFY_FAILED »),
+    ce qui rend edge-tts inutilisable. 'truststore' délègue la vérification au
+    magasin du système, où cette autorité est installée. Module absent : on
+    laisse OpenSSL faire, ce qui suffit hors proxy.
+    """
+    try:
+        import truststore
+    except ImportError:
+        return
+    truststore.inject_into_ssl()
+
+
+def synth_edge(texte, sortie_wav, voix, tmp):
+    """Synthèse via edge-tts (voix neuronales Microsoft, requiert internet).
+
+    Le service renvoie du MP3 : on repasse en WAV mono 22,05 kHz pour rester
+    homogène avec les autres moteurs avant la concaténation.
+    """
+    import asyncio
+
+    import edge_tts
+
+    mp3_tmp = os.path.join(tmp, "edge.mp3")
+    derniere = None
+    for essai in range(1, EDGE_ESSAIS + 1):
+        try:
+            asyncio.run(edge_tts.Communicate(texte, voix).save(mp3_tmp))
+            break
+        except Exception as err:                       # aléa réseau ou voix inconnue
+            derniere = err
+            if essai < EDGE_ESSAIS:
+                print(f"      (echec reseau, nouvelle tentative {essai + 1}/{EDGE_ESSAIS})")
+    else:
+        sys.exit(f"[ERREUR] edge-tts a échoué apres {EDGE_ESSAIS} tentatives.\n"
+                 f"Verifie la connexion internet et le nom de la voix ('{voix}').\n"
+                 f"Repli hors-ligne possible : --engine piper\n{derniere}")
+
+    run(["ffmpeg", "-y", "-i", mp3_tmp, "-ar", "22050", "-ac", "1", sortie_wav])
+
+
+def resoudre_voix_piper(voix):
+    """Complète un nom court de voix (« fr_FR-siwis-medium ») en chemin de modèle.
+
+    Piper n'accepte qu'un chemin vers le .onnx ou un modèle présent dans son
+    dossier de données ; un nom nu échoue avec « Unable to find voice ». On
+    regarde donc dans l'emplacement où download_voices dépose les modèles.
+    """
+    if os.path.exists(voix):
+        return voix
+    maison = os.path.expanduser("~/.local/share/piper/voices")
+    candidat = os.path.join(maison, voix if voix.endswith(".onnx") else voix + ".onnx")
+    return candidat if os.path.exists(candidat) else voix
 
 
 def cmd_piper(voix, sortie_wav):
@@ -135,7 +215,7 @@ def synth_piper(texte, sortie_wav, voix):
     """Synthèse via Piper (voix neuronale)."""
     # Piper lit le texte sur l'entrée standard et écrit un WAV.
     proc = subprocess.run(
-        cmd_piper(voix, sortie_wav),
+        cmd_piper(resoudre_voix_piper(voix), sortie_wav),
         input=texte.encode("utf-8"),
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
         env=env_piper(),
@@ -166,7 +246,9 @@ def construire_audio(paragraphes, moteur, voix, rate, gap, tmp):
     for i, para in enumerate(paragraphes, 1):
         wav = os.path.join(tmp, f"p{i:03d}.wav")
         print(f"  [{i:>3}/{total}] synthese... ({len(para)} caracteres)")
-        if moteur == "piper":
+        if moteur == "edge":
+            synth_edge(para, wav, voix, tmp)
+        elif moteur == "piper":
             synth_piper(para, wav, voix)
         else:
             synth_espeak(para, wav, rate)
@@ -204,9 +286,10 @@ def main():
 
     ap = argparse.ArgumentParser(description="Génère un audio .mp3 depuis un texte.")
     ap.add_argument("texte", help="Fichier texte de narration (paragraphes séparés par des lignes vides).")
-    ap.add_argument("--engine", choices=["piper", "espeak", "auto"], default="auto")
+    ap.add_argument("--engine", choices=["edge", "piper", "espeak", "auto"], default="auto")
     ap.add_argument("--voice", default=None,
-                    help="Nom ou chemin du modèle Piper. Défaut : fr_FR-upmc-medium.")
+                    help=f"Voix edge-tts (défaut : {EDGE_VOICE_DEFAULT}) ou nom/chemin "
+                         f"du modèle Piper (défaut : {PIPER_VOICE_DEFAULT}).")
     ap.add_argument("--output", default=None, help="Nom de base de sortie (sans extension).")
     ap.add_argument("--rate", type=int, default=155, help="Vitesse espeak (mots/min).")
     ap.add_argument("--gap", type=float, default=0.6, help="Silence entre paragraphes (s).")
@@ -219,9 +302,18 @@ def main():
     moteur = detecter_moteur() if args.engine == "auto" else args.engine
     print(f"Moteur de synthèse : {moteur}")
 
+    voix = None
     if moteur == "espeak":
         need("espeak-ng" if shutil.which("espeak-ng") else "espeak")
-    voix_piper = args.voice or PIPER_VOICE_DEFAULT
+    elif moteur == "edge":
+        if not edge_disponible():
+            sys.exit("[ERREUR] Le module edge-tts est introuvable : pip install edge-tts")
+        preparer_ssl()
+        voix = args.voice or EDGE_VOICE_DEFAULT
+    else:
+        voix = args.voice or PIPER_VOICE_DEFAULT
+    if voix:
+        print(f"Voix : {voix}")
 
     paragraphes = lire_paragraphes(args.texte)
     if not paragraphes:
@@ -234,7 +326,7 @@ def main():
         os.makedirs(dossier, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmp:
-        morceaux = construire_audio(paragraphes, moteur, voix_piper, args.rate, args.gap, tmp)
+        morceaux = construire_audio(paragraphes, moteur, voix, args.rate, args.gap, tmp)
         wav_final = os.path.join(tmp, "final.wav")
         print("\nAssemblage de la piste audio...")
         concatener(morceaux, wav_final, tmp)
